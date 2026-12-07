@@ -1,0 +1,10 @@
+torch
+numpy
+scipy
+scikit-image
+matplotlib
+tqdm
+opencv-python
+Pillow
+smplx
+einops

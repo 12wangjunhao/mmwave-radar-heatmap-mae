@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/
+outputs/
+work/
+checkpoints/
+*.npy
+*.npz
+*.pkl
+*.pt
+*.pth
+*.ckpt
+*.dat
+*.log
+.env
+.env.*

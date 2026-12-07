@@ -1,0 +1,54 @@
+DATASETS:
+  TRAIN_DIRS:
+    - "data/sim/AMASS/AMASS_data_neutral/4_3D_heatmap"
+  VAL_DIRS:
+    - "data/real/heatmaps"
+  #TRAIN_DIRS:
+  #VAL_DIRS
+  #DATA_DIR: ./data
+  REAL_DATA: True
+  JOINTS_NUM: 52
+  TRAIN:
+    SEQ_LEN: 2
+  VAL:
+    SEQ_LEN: 2
+  PREFETCH_FACTOR: 4
+  MODALITIES: ['front', 'bird', 'side', 'doppler']
+
+SMPL:
+  MODEL_PATH: ./models_smplx_v1_1/models/
+  GENDER: neutral
+
+
+TRAIN:
+  LR: 5.0e-5
+  BATCH_SIZE: 64
+  BATCH_SIZE_VAL: 16
+  NUM_WORKERS: 24
+  TOTAL_STEPS: 600000
+  WARM_UP_STEPS: 1000
+  LOG_FREQ: 100
+  EVAL_FREQ: 250
+  CHECKPOINT_FREQ: 2000
+  WEIGHT_DECAY: 0.05
+  LR_SCHEDULER: [600000, 600000]
+  GAMMA: 0.2
+  MASK_RATIO: 0.75
+  VAL_MASK_RATIO: 0.75
+  LOSS_TYPE: "l2"
+  LOG_RECONSTRUCTION_IMAGES: True
+  INPUT_NOISE: False
+  NOISE_K: 0.0
+
+MODEL:
+  HEATMAP_MAE:
+    NAME: "heatmap_mae"
+    EMBED_DIM: 1024
+    DECODER_EMBED_DIM: 512
+    NUM_HEADS: 16
+    NUM_LAYERS: 8
+    NUM_DECODER_LAYERS: 4
+    MLP_DIM: 4096
+
+    DROP_PATH_RATE: 0.1
+    DROP_RATE: 0.0

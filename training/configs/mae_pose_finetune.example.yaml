@@ -1,0 +1,83 @@
+DATASETS:
+  DATA_DIR: data/sim/AMASS/AMASS_data_neutral/4_3D_heatmap/KIT
+  VAL_SPLIT: val
+  REAL_DATA: True
+  JOINTS_NUM: 52
+  TRAIN:
+    SEQ_LEN: 2
+  VAL:
+    SEQ_LEN: 2
+  PREFETCH_FACTOR: 4
+  MODALITIES: ['front', 'bird', 'side', 'doppler']
+  HEATMAP_AUG:
+    FLIP:
+      ENABLED: False
+      PROB: 0.5
+    BLUR:
+      ENABLED: False
+      PROB: 0.5
+      STEPS: [5000, 10000, 20000, 30000, 40000]
+      VALUES: [0.1, 0.2, 0.3, 0.4, 0.5]
+    GHOSTING:
+      ENABLED: True
+      PROB: 0.5
+      SHIFT: 3
+      THRESHOLD: 0.30
+      STEPS: [5000, 10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000]
+      VALUES: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85]
+    PEAK_GAUSSIAN:
+      ENABLED: True
+      PROB: 0.5
+      SIGMA: 1.0
+      STEPS: [10000,20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 100000]
+      VALUES: [0.002, 0.004, 0.006, 0.008, 0.01, 0.014, 0.016, 0.018, 0.02, 0.022]
+    HIST_MATCH:
+      ENABLED: True
+      MODALITIES: ['front', 'bird', 'side', 'doppler']
+      BINS: 256
+      TARGET_SPLIT_TRAIN: 'val_qm'   # 训练阶段匹配到验证模板
+      TARGET_SPLIT_EVAL: 'train'          # 验证/测试阶段匹配到训练模板
+      APPLY_IN_TRAIN: True
+      APPLY_IN_EVAL: False
+      PROB: 0.5
+      START_STEP: 5000
+    FREQ_FILTER:
+      ENABLED: True
+      MODE: 'lowpass'         # 'lowpass' 或 'highpass'
+      CUTOFF_RATIO: 0.30      # 相对 Nyquist 的比例 [0,1]
+      PROB: 0.5               # 应用概率
+      APPLY_IN_EVAL: True     # 评估/测试阶段也应用
+SMPL:
+  MODEL_PATH: work/mae/models_smplx_v1_1/models/
+  GENDER: neutral
+
+TRAIN:
+  LR: 1.0e-4
+  BATCH_SIZE: 256
+  BATCH_SIZE_VAL: 256
+  NUM_WORKERS: 16
+  TOTAL_STEPS: 200000
+  LOG_FREQ: 100
+  EVAL_FREQ: 1000
+  CHECKPOINT_FREQ: 10000
+  WEIGHT_DECAY: 0.05
+  LR_SCHEDULER: [60000, 80000]
+  GAMMA: 0.1
+  MASK_RATIO: 0.75
+  LOSS_TYPE: "l2"
+  LOG_RECONSTRUCTION_IMAGES: True
+  INPUT_NOISE: False
+  NOISE_K: 0.0
+
+MODEL:
+  HEATMAP_MAE:
+    NAME: "heatmap_mae"
+    EMBED_DIM: 1024
+    DECODER_EMBED_DIM: 512
+    NUM_HEADS: 16
+    NUM_LAYERS: 6
+    NUM_DECODER_LAYERS: 2
+    MLP_DIM: 4096
+
+    DROP_PATH_RATE: 0.1
+    DROP_RATE: 0.0
