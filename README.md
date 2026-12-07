@@ -9,6 +9,22 @@ A research code snapshot for radar-based human pose estimation. It covers the pi
 3. Apply heatmap augmentations and train a shared Transformer encoder with per-view input adapters and reconstruction heads. The MAE receives visible patches and reconstructs masked patches of the same sample.
 4. Evaluate reconstruction on measured radar heatmaps. A separate model variant exposes a 3D joint regression head for pose fine-tuning.
 
+## Project figures
+
+### Radar signal processing
+
+![Radar IF to four aligned heatmap views](docs/radar-processing-pipeline.png)
+
+### Four-view masked reconstruction
+
+![Four-view masked autoencoder and 3D pose fine-tuning path](docs/multiview-mae-reconstruction.png)
+
+### Sim-to-real evaluation
+
+![Measured-domain reconstruction loss across five augmentation runs](docs/sim2real-augmentation-results.png)
+
+The plot reports the mean measured-domain L2 reconstruction loss over 21 logged validation steps per run in the shared 495,000–500,000 iteration window. The full training schedules differ across runs.
+
 ## Contents
 
 | Directory | Implementation |
