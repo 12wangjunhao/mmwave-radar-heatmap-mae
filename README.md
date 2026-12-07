@@ -20,7 +20,7 @@
 
 我用同一帧的四路热图训练 MAE，在切块和掩码前按实验配置做增强。每路先用卷积切块并加上位置编码，随机掩码后，把四路可见 token 拼到一个共享 Transformer 编码器里。编码结果按视图拆开，补齐 mask token 并恢复顺序，再分别解码和预测图块像素。MAE 用掩码前的输入作监督，只在被遮住的图块上计算 MSE。
 
-![四路热图做MAE自监督训练](docs/multiview-mae-reconstruction.png?v=mae-patches-and-augmentation)
+![四路热图做MAE自监督训练](docs/multiview-mae-reconstruction.png?v=mae-ghost-left)
 
 *上半部分用同一张前视热图示意三种增强操作，下半部分用前视图展开切块、掩码和重建，另外三路也参与编码和解码。*
 
