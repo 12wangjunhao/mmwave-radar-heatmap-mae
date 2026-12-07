@@ -16,11 +16,11 @@
 
 信号先统一做距离 FFT 和静态杂波抑制，再分成两支。空间支路用 MVDR 估计三维能量体，投影成前视、俯视和侧视图。速度支路做多普勒 FFT，得到距离–多普勒图。
 
-![雷达 IF 信号生成四路热图的流程](docs/radar-processing-pipeline.png)
+![雷达 IF 信号生成四路热图的流程](docs/radar-processing-pipeline.png?v=5ef6227)
 
 上图的同帧四路热图就是 MAE 的输入。每路独立切块和遮挡，只把四路的可见 token 拼给共享编码器。编码后按视图补入掩码 token、复原图块顺序，再分别解码。损失只算在被遮挡的位置。
 
-![四路 MAE 的掩码、共享编码、位置复原和分路解码](docs/multiview-mae-reconstruction.png)
+![四路 MAE 的掩码、共享编码、位置复原和分路解码](docs/multiview-mae-reconstruction.png?v=5ef6227)
 
 *两图的热图小样取自毕设图 4.2 中重建前的图像。掩码以一路前视热图为例。*
 
