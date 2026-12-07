@@ -381,88 +381,63 @@ class MultiModalMaskEncoder2D(nn.Module):
         return out
 
     @torch.no_grad()
-    def reconstruct_full(self, batch: Dict[str, torch.Tensor], mask_ratio: Optional[float] = None, use_hybrid: bool = True) -> Dict[str, torch.Tensor]:
-        """
-        Visualize the full reconstruction of the input heatmaps.
-        """
+    def reconstruct_full(self, batch: Dict[str, torch.Tensor],
+                         mask_ratio: Optional[float] = None, use_hybrid: bool = True):
+        """Visualize a reconstruction, optionally retaining the visible pixels."""
         self.eval()
-        #  支持传入mask_ratio
+        images, _ = self._decode_heatmaps(batch, mask_ratio, use_hybrid, clip=True)
+        return images
+
+    def predict_heatmaps(self, batch: Dict[str, torch.Tensor],
+                         mask_ratio: Optional[float] = None):
+        """Return differentiable [B,H,W] predictions and boolean pixel masks."""
+        return self._decode_heatmaps(batch, mask_ratio, use_hybrid=False, clip=False)
+
+    def _decode_heatmaps(self, batch, mask_ratio, use_hybrid, clip):
         if mask_ratio is None:
             mask_ratio = self.mask_ratio
-        tokens_list, slices = [], {}
-        masks, ids_restores, infos, out = {}, {}, {}, {}
 
-        for m in self.modalities:
-            if m not in batch:
+        tokens, inputs = [], {}
+        for view in self.modalities:
+            if view not in batch:
                 continue
-            tok, mask, ids_restore, info = self.input_adapters[m](batch[m], mask_ratio=mask_ratio)
-            s = slice(sum(t.shape[1] for t in tokens_list),
-                    sum(t.shape[1] for t in tokens_list) + tok.shape[1])
-            slices[m] = s
-            tokens_list.append(tok)
-            masks[m], ids_restores[m], infos[m] = mask, ids_restore, info
+            visible, mask, restore, info = self.input_adapters[view](batch[view], mask_ratio)
+            tokens.append(visible)
+            inputs[view] = (visible.shape[1], mask, restore, info)
+        if not tokens:
+            return {}, {}
 
-        if not tokens_list:
-            return {}
+        encoded = self.encoder(torch.cat(tokens, dim=1))
+        images, masks = {}, {}
+        start = 0
+        for view, (length, mask, restore, info) in inputs.items():
+            visible = self.encoder_to_decoder(encoded[:, start:start + length])
+            start += length
+            masked = self.mask_tokens[view].expand(visible.shape[0], info["L"] - length, -1)
+            patches = torch.cat([visible, masked], dim=1)
+            patches = patches.gather(1, restore.unsqueeze(-1).expand_as(patches))
+            decoded = self.decoders[view](patches + self.decoder_pos_embeds[view])
+            prediction = self.pred_heads[view](decoded)
 
-        x_cat = torch.cat(tokens_list, dim=1)           # [B, L_total, D]
-        encoded = self.encoder(x_cat)
-
-        for m, s in slices.items():
-            enc_m = encoded[:, s]                        # [B, L_keep_m, D]
-            ids_restore = ids_restores[m]                # [B, L_m]
-            mask = masks[m]                              # [B, L_m]  (0=keep, 1=mask)
-            info = infos[m]
-            L_m = info["L"]
-
-            dec_in = self.encoder_to_decoder(enc_m)      # [B, L_keep_m, Dd]
-            B = dec_in.shape[0]
-
-            # 🔥 修改：当mask_ratio=0时，不需要添加mask token
-            if mask_ratio > 0:
-                mask_tok = self.mask_tokens[m].repeat(B, L_m - dec_in.shape[1], 1)
-                x_ = torch.cat([dec_in, mask_tok], dim=1)
-            else:
-                x_ = dec_in  # 当mask_ratio=0时，dec_in已经包含所有token
-            #mask_tok = self.mask_tokens[m].repeat(B, L_m - dec_in.shape[1], 1)
-            #x_ = torch.cat([dec_in, mask_tok], dim=1)
-            x_full = torch.gather(x_, 1, ids_restore.unsqueeze(-1).repeat(1, 1, self.decoder_embed_dim))
-            x_full = x_full + self.decoder_pos_embeds[m]
-            dec_out = self.decoders[m](x_full)           # [B, L_m, Dd]
-            pred = self.pred_heads[m](dec_out)           # [B, L_m, ph*pw]
-
-            x_in = batch[m]
-            if x_in.dim() == 3:
-                x_in = x_in.unsqueeze(1)                 # [B,1,H,W]
-            pl, pr, pt, pb = info["pad"]
-            hh, ww = info["num_h"], info["num_w"]
             ph, pw = info["patch_h"], info["patch_w"]
-
-            tgt_pad = F.pad(x_in, (pl, pr, pt, pb), value=0)   # [B,1,H_pad,W_pad]
-            tgt = rearrange(
-                tgt_pad, 'b c (hh ph) (ww pw) -> b (hh ww) (ph pw c)',
-                hh=hh, ww=ww, ph=ph, pw=pw
-            )  # [B, L_m, ph*pw]
+            h, w = info["num_h"], info["num_w"]
+            left, _, top, _ = info["pad"]
+            crop = (slice(None), slice(top, top + info["H"]), slice(left, left + info["W"]))
+            prediction = rearrange(
+                prediction, "b (h w) (ph pw) -> b (h ph) (w pw)", h=h, w=w, ph=ph, pw=pw,
+            )[crop]
+            expanded = mask.reshape(-1, h, w).repeat_interleave(ph, 1).repeat_interleave(pw, 2)
+            masks[view] = expanded[crop].bool()
 
             if use_hybrid and mask_ratio > 0:
-                # 原来的逻辑：被mask的部分用预测，未mask的部分用原始像素
-                mask_f = mask.unsqueeze(-1)  # [B,L,1]，1=mask
-                patches = pred * mask_f + tgt * (1.0 - mask_f)
-                #patches = torch.clamp(patches, min=0.0, max=1.0)
+                x = batch[view]
+                if x.ndim == 4:
+                    x = x.squeeze(1)
+                images[view] = torch.where(masks[view], prediction, x)
             else:
-                # 当mask_ratio=0时：所有patch都使用模型的预测结果
-                patches = pred
-                patches = torch.clamp(patches, min=0.0, max=1.0)#重要
+                images[view] = prediction.clamp(0, 1) if clip else prediction
 
-            img_pad = rearrange(
-                patches, 'b (hh ww) (ph pw) -> b 1 (hh ph) (ww pw)',
-                hh=hh, ww=ww, ph=ph, pw=pw
-            )  # [B,1,H_pad,W_pad]
-
-            img = img_pad[:, :, pt:pt+info["H"], pl:pl+info["W"]]  # [B,1,H,W]
-            out[m] = img.squeeze(1)                                # [B,H,W]
-
-        return out
+        return images, masks
 
 
 
