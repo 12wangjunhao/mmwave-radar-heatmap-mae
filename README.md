@@ -1,53 +1,48 @@
-# mmWave Radar Heatmap MAE
+# 毫米波雷达多视图热图重建与 Sim2Real
 
-A research code snapshot for radar-based human pose estimation. It covers the pipeline from millimeter-wave intermediate-frequency (IF) measurements to multi-view heatmaps, radar heatmap augmentation, and masked autoencoding of the radar heatmaps.
+面向毫米波雷达人体姿态估计，本项目将雷达中频信号转换为多视图热图，用掩码自编码器（MAE）学习热图表征，并在实测热图上评估用仿真数据训练的模型。仓库包含信号处理、热图增强、掩码预训练和三维关节回归的代码。
 
-## Project workflow
+## 项目流程
 
-1. Apply range FFT, static-clutter suppression, Doppler FFT, and MVDR beamforming to simulated or measured radar IF sequences.
-2. Store the front, bird's-eye, side, and range–Doppler heatmaps as four aligned views. The historical sequence layout also used metadata from matched pose annotations.
-3. Apply heatmap augmentations and train a shared Transformer encoder with per-view input adapters and reconstruction heads. The MAE receives visible patches and reconstructs masked patches of the same sample.
-4. Evaluate reconstruction on measured radar heatmaps. A separate model variant exposes a 3D joint regression head for pose fine-tuning.
+### 1. 从雷达信号生成四路热图
 
-## Project figures
+对仿真或实测中频（IF）信号依次进行距离 FFT、静态杂波去除和多普勒 FFT。多普勒频谱用于生成距离–多普勒热图，MVDR 波束形成用于估计空间能量分布并生成前视、俯视和侧视热图。四路数据按同一帧对齐，距离–多普勒图补充径向运动信息。
 
-### Radar signal processing
+![毫米波雷达中频信号到四路热图的处理流程](docs/radar-processing-pipeline.png)
 
-![Radar IF to four aligned heatmap views](docs/radar-processing-pipeline.png)
+### 2. 用 MAE 学习多视图热图表征
 
-### Four-view masked reconstruction
+四路热图各自切成图块并随机遮挡一部分。各路可见图块经独立输入适配器进入共享的 Transformer 编码器，再由各路解码器预测被遮挡位置的回波强度。训练以同一个样本的热图为重建目标，在遮挡位置计算 L2 损失。下游姿态分支在预训练编码器后接三维关节回归头，可用关节标注进行微调。
 
-![Four-view masked autoencoder and 3D pose fine-tuning path](docs/multiview-mae-reconstruction.png)
+![四路热图的掩码重建流程与三维姿态微调分支](docs/multiview-mae-reconstruction.png)
 
-### Sim-to-real evaluation
+### 3. 用实测热图比较增强策略
 
-![Measured-domain reconstruction loss across five augmentation runs](docs/sim2real-augmentation-results.png)
+训练使用基于 AMASS 人体运动数据生成的仿真雷达热图，验证使用实测雷达热图。对比原始仿真数据、离线高斯模糊、离线重影，以及训练中逐步提高触发概率的渐进模糊和渐进重影。验证时遮挡实测热图的一部分，用同一张实测图计算重建损失。
 
-The plot reports the mean measured-domain L2 reconstruction loss over 21 logged validation steps per run in the shared 495,000–500,000 iteration window. The full training schedules differ across runs.
+![五种训练策略在实测热图上的平均 L2 重建损失](docs/sim2real-augmentation-results.png)
 
-## Contents
+在各组共同覆盖的 **495,000–500,000 步**窗口内，每组取 21 次验证记录求均值。渐进重影组的实测验证 L2 损失为 **0.001534**，原始仿真组为 **0.001550**，相对低约 **1.0%**。另外三组在该窗口内的均值均高于原始仿真组。各组完整训练计划的总步数不同，这里比较的是该窗口内的热图重建表现。
 
-| Directory | Implementation |
+## 代码目录
+
+| 目录 | 内容 |
 | --- | --- |
-| [radar_processing](radar_processing/) | Simulated and measured IF conversion, FFT, clutter suppression, and MVDR heatmap generation. |
-| [augmentation](augmentation/) | Gaussian blur and noise, ghost reflections, local Gaussian halos, histogram operations, and SSIM utilities. |
-| [models](models/) | Single-frame four-view MAE and its 3D pose variant. |
-| [training](training/) | Archived train/eval entry points and example configurations. |
-| [examples](examples/) | Four-view CPU example using synthetic heatmap tensors. |
+| [radar_processing](radar_processing/) | 仿真和实测 IF 信号处理、FFT、杂波去除及 MVDR 热图生成。 |
+| [augmentation](augmentation/) | 高斯模糊与噪声、重影、局部高斯光晕、直方图操作和 SSIM 计算工具。 |
+| [models](models/) | 单帧四路热图 MAE 和三维关节回归模型。 |
+| [training](training/) | 归档的预训练、实测验证、姿态微调脚本及示例配置。 |
+| [examples](examples/) | 使用合成热图张量运行的四路 MAE 示例。 |
 
-## Run the MAE example
+## 在 CPU 上运行示例
 
 ~~~bash
 python -m pip install torch einops
 python -m examples.mae_smoke
 ~~~
 
-The example reports reconstruction loss and mask shapes for the four inputs. It uses random weights and synthetic data. To process radar recordings, install the dependencies in requirements.txt and provide compatible IF arrays and pose annotations. For the SMPL-dependent script paths, supply licensed body-model assets separately. Set the input and output paths in the command-line arguments or script configuration before running data processing or augmentation.
+示例用随机初始化的模型和合成热图输出重建损失及各路掩码形状。处理雷达记录时，请安装 [requirements.txt](requirements.txt) 中的依赖，准备符合脚本输入格式的 IF 数据及对应的姿态标注，并在命令行参数或配置中填写数据路径。依赖 SMPL 的处理脚本需要另行准备获授权的模型资产。
 
-## Experiment context
+## 上游代码与许可
 
-The research setup used simulated AMASS-based radar heatmaps for training and measured radar heatmaps for validation. The assessed variations included fixed and progressive augmentation, with L2 reconstruction loss tracked across training. The pose branch is a separate fine-tuning path.
-
-## Attribution
-
-The [original research README](docs/upstream_readme.md) credits Cheng Guo and records the MIT license for the MAE research code. It also documents the upstream relationship to [ScoreHMR](https://github.com/statho/ScoreHMR) and [RoHM](https://github.com/sanweiliti/RoHM). See [the upstream MAE license notice](docs/mae_license.txt).
+[原始研究说明](docs/upstream_readme.md) 记录了 Cheng Guo 对 MAE 研究代码的贡献及其 MIT 许可证，也说明了与 [ScoreHMR](https://github.com/statho/ScoreHMR) 和 [RoHM](https://github.com/sanweiliti/RoHM) 的上游关系。许可全文见 [MAE 许可证](docs/mae_license.txt)。
