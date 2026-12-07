@@ -24,6 +24,25 @@
 
 在各组共同覆盖的 **495,000–500,000 步**窗口内，每组取 21 次验证记录求均值。渐进重影组的实测验证 L2 损失为 **0.001534**，原始仿真组为 **0.001550**，相对低约 **1.0%**。另外三组在该窗口内的均值均高于原始仿真组。各组完整训练计划的总步数不同，这里比较的是该窗口内的热图重建表现。
 
+## 后续实验：MAE + PatchGAN
+
+参考同方向本科毕设的 MAE + GAN 方案，沿用上面的四路 MAE。在仿真样本上做掩码重建，用增强前的热图约束结构；再给每路热图加一个 PatchGAN 判别器，用未配对的实测热图作为真样本。生成器额外使用 DoG 损失保留局部能量变化。训练前段先做重建，再逐步提高对抗损失的权重，配合 R1 正则和生成器 EMA。
+
+训练入口是 [train_mae_gan.py](training/train_mae_gan.py)。每个序列目录放置 front.npy、bird.npy、side.npy、doppler.npy，数组按 [帧数, 高, 宽] 存储，值域为 [0, 1]。同一视图在不同划分中的高宽需一致。同一条实测采集序列应完整放在训练或验证的一侧。
+
+~~~bash
+python -m pip install torch numpy einops scikit-image
+python -m training.train_mae_gan \
+  --sim-train data/sim/train \
+  --real-train data/real/train \
+  --real-val data/real/val \
+  --output outputs/mae_gan.pth
+~~~
+
+四路图的尺寸沿用原 MAE 网格，前视和侧视最多 128 × 64，俯视和距离–多普勒最多 128 × 128。可用 `--augment blur` 或 `--augment ghost` 启用渐进增强。有原 MAE 权重时，用 `--init-mae` 加载，模型尺寸须与权重一致，归档配置对应 `--model archive`。
+
+验证在留出的实测序列上做掩码重建，输出整图 MSE、SSIM、峰值位置和峰值强度误差，最终保存 EMA 生成器。对照实验可用相同的仿真训练集、实测验证集和随机种子，将 `--adv-weight 0 --dog-weight 0` 设为纯 MAE 基线。本节提供训练代码，以上的增强结果来自前一阶段。
+
 ## 代码目录
 
 | 目录 | 内容 |
@@ -31,7 +50,7 @@
 | [radar_processing](radar_processing/) | 仿真和实测 IF 信号处理、FFT、杂波去除及 MVDR 热图生成。 |
 | [augmentation](augmentation/) | 高斯模糊与噪声、重影、局部高斯光晕、直方图操作和 SSIM 计算工具。 |
 | [models](models/) | 单帧四路热图 MAE 和三维关节回归模型。 |
-| [training](training/) | 归档的预训练、实测验证、姿态微调脚本及示例配置。 |
+| [training](training/) | MAE 和 MAE + PatchGAN 训练、实测验证、姿态微调脚本及示例配置。 |
 | [examples](examples/) | 使用合成热图张量运行的四路 MAE 示例。 |
 
 ## 在 CPU 上运行示例
