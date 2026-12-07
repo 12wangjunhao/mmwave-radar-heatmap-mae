@@ -18,11 +18,11 @@
 
 ![雷达 IF 信号生成四路热图的流程](docs/radar-processing-pipeline.png?v=5ef6227)
 
-我把同一帧的四路热图送进 MAE。每路独立切块和遮挡，再拼接四路可见 token 送入共享编码器。编码后，我按视图补入 mask token，恢复图块顺序，再用各路的解码器重建热图。预训练的 MSE 只在遮挡位置计算。
+我把同一帧的四路热图送进 MAE。每路先用卷积切块并加上位置编码，随机掩码后，把各路的可见 token 拼到一个共享 Transformer 编码器里。编码结果按视图拆开，补齐 mask token 并恢复图块顺序，再分别解码和预测图块像素。我用掩码前的原图当作监督，只在被遮住的图块上计算 MSE。
 
-![四路 MAE 的掩码、共享编码、位置复原和分路解码](docs/multiview-mae-reconstruction.png?v=5ef6227)
+![四路热图做MAE自监督训练](docs/multiview-mae-reconstruction.png?v=mae-structure)
 
-*两图沿用同一组四路热图，掩码以其中的前视图为例。*
+*图中的四路输入对应上一张图的同帧热图。*
 
 <details>
 <summary>早期增强实验的验证日志</summary>
