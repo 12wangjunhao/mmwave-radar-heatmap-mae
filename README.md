@@ -16,18 +16,18 @@
 
 先对中频信号做距离 FFT 和静态杂波抑制，再分两路处理。空间支路用 MVDR 估计三维能量体，再投影成前视、俯视和侧视图。速度支路做多普勒 FFT，得到距离–多普勒图。
 
-![雷达 IF 信号生成四路热图的流程](docs/radar-processing-pipeline.png?v=5ef6227)
+![雷达 IF 信号生成四路热图的流程](docs/radar-processing-pipeline.png?v=songti)
 
 用同一帧的四路热图训练 MAE，在切块和掩码前按实验配置做增强。每路先用卷积切块并加上位置编码，随机掩码后，把四路可见 token 拼到一个共享 Transformer 编码器里。编码结果按视图拆开，补齐 mask token 并恢复顺序，再分别解码和预测图块像素。MAE 用掩码前的输入作监督，只在被遮住的图块上计算 MSE。
 
-![四路热图做MAE自监督训练](docs/multiview-mae-reconstruction.png?v=mae-ghost-left)
+![四路热图做MAE自监督训练](docs/multiview-mae-reconstruction.png?v=songti)
 
 *上半部分用同一张前视热图示意三种增强操作，下半部分用前视图展开切块、掩码和重建，另外三路也参与编码和解码。*
 
 <details>
 <summary>早期增强实验的验证日志</summary>
 
-![五种仿真训练策略在实测图上的重建损失](docs/sim2real-augmentation-results.png)
+![五种仿真训练策略在实测图上的重建损失](docs/sim2real-augmentation-results.png?v=songti)
 
 取第 495,000–500,000 步内的 21 次实测验证记录。渐进重影组的平均重建损失是 0.001534，原始仿真组是 0.001550。这组数是固定步数窗口内的日志均值。
 
